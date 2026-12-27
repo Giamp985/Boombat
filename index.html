@@ -50,6 +50,10 @@ svg{display:block;overflow:visible}
 .mate{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:16px;align-items:center}.mate .mh{padding-top:12px}
 .pay{padding:12px 20px;min-width:min(340px,100%)}.pay div{display:flex;justify-content:space-between;gap:20px;font-size:18px}.pay b{display:flex;gap:6px;align-items:center}.pay .tot{border-top:3px solid #fff4;margin-top:8px;padding-top:8px;font:26px "Lilita One",Impact,sans-serif;color:var(--y)}.cf.tx{font-size:30px;font-style:normal;-webkit-text-stroke:3px var(--k);paint-order:stroke fill}
 @media(max-width:700px){.mate{grid-template-columns:80px minmax(0,1fr)}.mate>:last-child{grid-column:1/-1}}
+.metro{min-height:44px;padding:3px 14px;font-size:18px;background:var(--deep);display:flex;gap:8px;align-items:center}.metro svg{width:30px;height:30px}.metro.b1{animation:m1 .25s}.metro.b2{animation:m2 .25s}@keyframes m1{0%{background:#ffc91f}}@keyframes m2{0%{background:#5a8cff}}
+.voci{display:grid;gap:14px;max-width:820px;margin:18px auto}.voce{display:grid;grid-template-columns:70px minmax(0,1fr);gap:16px;align-items:center;text-align:left;padding:12px 20px 16px;height:auto}.voce i svg{width:64px;height:64px}.voce b{font-weight:400;font-size:26px;display:block}.voce small{font:800 16px/1.3 Nunito,sans-serif;-webkit-text-stroke:0;color:#0a0d1c;display:block;margin-top:4px}.voce[id=o2] small,.voce[id=o6] small,.voce[id=o5] small{color:#fff}
+.suoni{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,400px);gap:20px;max-width:1240px;margin:12px auto 0;align-items:center}.suoni .col{display:grid;gap:14px}.sk>svg{width:100%;max-height:calc(100dvh - 170px)}.sk .pad.dim{opacity:.4}.sento{height:92px;display:flex;align-items:center;justify-content:center;gap:14px}.sento b{font-size:28px;font-weight:400;font-family:"Lilita One",Impact,sans-serif;line-height:1.05}.sento svg{width:80px;height:80px;flex:none;animation:pop .2s}.tre{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.tre button{padding:4px}
+@media(max-width:900px){.suoni{grid-template-columns:minmax(0,1fr)}.sk>svg{max-height:46dvh}}
 
 .les{height:100%;display:flex;flex-direction:column;gap:10px;max-width:1240px;margin:auto}
 .steps{display:flex;gap:4px;flex:1}.steps i{flex:1;height:16px;border:3px solid var(--k);border-radius:5px;background:var(--deep)}.steps i.on{background:var(--g)}.steps i.now{background:var(--y)}
@@ -239,11 +243,15 @@ function drum(p, t, dest) {
 }
 /* Il clic è un tono puro e morbido: così il riconoscimento può ignorare solo la sua frequenza. */
 const CLICK = 2000, CLEN = .05;
-function click(t, strong) {
-  const o = ctx.createOscillator(), g = ctx.createGain(), n = 32, c = new Float32Array(n), v = strong ? .5 : .28;
-  for (let i = 0; i < n; i++) c[i] = v * .5 * (1 - Math.cos(2 * Math.PI * i / (n - 1)));
-  o.frequency.value = CLICK; g.gain.value = 0; g.gain.setValueCurveAtTime(c, t, CLEN);
-  o.connect(g).connect(out); o.start(t); o.stop(t + CLEN + .01); keep(o);
+const METRO = ['Spento', 'Basso', 'Medio', 'Alto'], MVOL = [0, .22, .6, 1];
+let metro = 2;
+/* Sul primo colpo della battuta si aggiunge l'ottava (4000 Hz), anch'essa ignorata dal riconoscimento. */
+function click(t, strong, vol = .5) {
+  const n = 512, c = new Float32Array(n);
+  for (const [f, v] of strong ? [[CLICK, vol], [CLICK * 2, vol * .5]] : [[CLICK, vol * .6]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); for (let i = 0; i < n; i++) c[i] = v * (.5 - .5 * Math.cos(2 * Math.PI * i / (n - 1))) ** 2;
+    o.frequency.value = f; g.gain.value = 0; g.gain.setValueCurveAtTime(c.slice(), t, CLEN); o.connect(g).connect(out); o.start(t); o.stop(t + CLEN + .01); keep(o);
+  }
 }
 function jingle(kind) {
   if (!ctx) return; const t = ctx.currentTime + .03;
@@ -256,7 +264,7 @@ const FFTS = {};
 function power(x) {
   const n = x.length, F = FFTS[n] = FFTS[n] || (() => {
     const w = new Float32Array(n), c = new Float32Array(n / 2), s = new Float32Array(n / 2), r = new Uint16Array(n), b = Math.log2(n);
-    for (let i = 0; i < n; i++) { w[i] = .5 - .5 * Math.cos(2 * Math.PI * i / n); let y = 0; for (let k = 0; k < b; k++) y |= ((i >> k) & 1) << (b - 1 - k); r[i] = y; }
+    for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; w[i] = .35875 - .48829 * Math.cos(a) + .14128 * Math.cos(2 * a) - .01168 * Math.cos(3 * a); let y = 0; for (let k = 0; k < b; k++) y |= ((i >> k) & 1) << (b - 1 - k); r[i] = y; }
     for (let i = 0; i < n / 2; i++) { c[i] = Math.cos(2 * Math.PI * i / n); s[i] = -Math.sin(2 * Math.PI * i / n); }
     return { w, c, s, r };
   })();
@@ -269,7 +277,7 @@ function power(x) {
   const p = new Float32Array(n / 2); for (let i = 0; i < n / 2; i++) p[i] = (re[i] * re[i] + im[i] * im[i]) / (n * n);
   return p;
 }
-const notched = f => f < 40 || Math.abs(f - CLICK) < 260 || Math.abs(f - 2 * CLICK) < 220 || Math.abs(f - 3 * CLICK) < 220;
+const notched = f => f < 40 || (f > 1000 && Math.abs(f - Math.round(f / CLICK) * CLICK) < 260);
 const NB = 22, EDGES = Array.from({ length: NB + 1 }, (_, i) => 45 * Math.pow(14000 / 45, i / NB));
 function bands(x, sr) {
   const p = power(x), hz = sr / x.length, r = new Array(NB).fill(0), n = new Array(NB).fill(0);
@@ -277,9 +285,18 @@ function bands(x, sr) {
   return r;
 }
 
+/* Livello medio per banda, su 1024 campioni: serve a sentire i colpi rispetto al rumore della stanza. */
+const MAPPA = {};
+function livelli(p, sr) {
+  const m = MAPPA[sr] = MAPPA[sr] || Array.from(p, (_, i) => { const f = i * sr / 1024; return !i || notched(f) ? -1 : EDGES.findIndex((e, b) => b < NB && f >= e && f < EDGES[b + 1]); });
+  const r = new Float32Array(NB), n = new Uint16Array(NB); for (let i = 1; i < p.length; i++) if (m[i] >= 0) { r[m[i]] += p[i]; n[m[i]]++; }
+  for (let b = 0; b < NB; b++) r[b] = n[b] ? Math.sqrt(r[b] / n[b]) : 0; return r;
+}
+const SENS = { 1: 2.6, 2: 1.9, 3: 1.4 }, MINI = { 1: 1.6, 2: .9, 3: .6 };   // normale, alta, massima
+
 /* ---------- MICROFONO ---------- */
 const Mic = {
-  on: false, stream: null, node: null, src: null, buf: null, pos: 0, endT: 0, prev: null, hist: [], peak: 0, floor: 0, last: -1, queue: [], onhit: null, level: 0, measuring: null,
+  on: false, stream: null, node: null, src: null, buf: null, pos: 0, endT: 0, prev: null, prev2: null, nb: null, bg: null, jit: null, clic: null, attesi: [], sens: 2, hist: [], peak: 0, floor: 0, last: -1, queue: [], onhit: null, level: 0, measuring: null,
   async open() {
     if (this.on && this.stream && this.stream.getAudioTracks()[0].readyState === 'live') return;
     audio();
@@ -287,7 +304,7 @@ const Mic = {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     await ctx.resume();
     this.src = ctx.createMediaStreamSource(this.stream);
-    this.buf = new Float32Array(ctx.sampleRate * 4 | 0); this.pos = 0; this.prev = null; this.hist = []; this.queue = []; this.peak = 0;
+    this.buf = new Float32Array(ctx.sampleRate * 4 | 0); this.pos = 0; this.prev = this.prev2 = null; this.hist = []; this.queue = []; this.peak = 0;
     const mute = ctx.createGain(); mute.gain.value = 0; mute.connect(ctx.destination);
     try {
       const code = `registerProcessor('m',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(512);this.i=0}process(I){const x=I[0][0];for(let k=0;k<128;k++)this.b[this.i++]=x?x[k]:0;if(this.i>=512){this.port.postMessage({t:currentTime+128/sampleRate,b:this.b.slice()});this.i=0}return true}})`;
@@ -314,14 +331,15 @@ const Mic = {
     if (!this.on) return; const L = this.buf.length;
     let e = 0; for (let i = 0; i < b.length; i++) { this.buf[(this.pos + i) % L] = b[i]; e += b[i] * b[i]; }
     this.pos += b.length; this.endT = t; this.level = Math.max(Math.sqrt(e / b.length), this.level * .85);
-    const p = power(this.slice(this.pos - 1024, 1024)), hz = ctx.sampleRate / 1024; let fl = 0;
-    const cur = new Float32Array(p.length);
-    for (let i = 1; i < p.length; i++) { if (notched(i * hz)) continue; cur[i] = Math.sqrt(p[i]); if (this.prev) fl += Math.max(0, cur[i] - this.prev[i]); }
-    this.prev = cur;
-    if (this.measuring) this.measuring.push(fl);
+    const amp = livelli(power(this.slice(this.pos - 1024, 1024)), ctx.sampleRate); let fl = 0;
+    if (this.measuring) this.measuring.push(amp);
+    /* Scala logaritmica rispetto al rumore: un colpo piano conta quasi quanto uno forte. */
+    const k = this.clicTra(t - 1024 / ctx.sampleRate, t), rif = b => 2 * Math.max(this.nb ? this.nb[b] : 3e-5, k ? this.clic.a[b] * k : 0), cur = amp, lg = (a, b) => Math.log(1 + a[b] / rif(b));
+    if (this.prev2) for (let b = 0; b < NB; b++) fl += Math.max(0, lg(cur, b) - Math.max(lg(this.prev, b), lg(this.prev2, b)) - (this.jit ? this.jit[b] : .3));
+    this.prev2 = this.prev; this.prev = cur;
     const med = this.hist.length ? [...this.hist].sort((a, b) => a - b)[this.hist.length >> 1] : 0;
     this.hist.push(fl); if (this.hist.length > 40) this.hist.shift();
-    const th = Math.max(this.floor, med * 2.5, this.peak * .13, .0015);
+    const th = Math.max(this.floor * SENS[this.sens], med * 2.5, this.peak * .12, MINI[this.sens]);
     this.peak *= .995;
     if (fl > th && this.pos - this.last > ctx.sampleRate * .11 && this.pos > 4096) {
       const w = this.slice(this.pos - 1024, 1024); let m = 0, k = 0; for (const v of w) m = Math.max(m, Math.abs(v));
@@ -331,12 +349,34 @@ const Mic = {
     }
     if (this.pos - this.last < ctx.sampleRate * .05) this.peak = Math.max(this.peak, fl);
     while (this.queue.length && this.pos >= this.queue[0] + 4096) {
-      const i = this.queue.shift(), sr = ctx.sampleRate, bg = bands(this.slice(i - 2300, 2048), sr);
-      const f = [i - 256, i + 1792].flatMap(s => bands(this.slice(s, 2048), sr).map((v, k) => Math.max(v - bg[k] * .8, 0)));
+      const i = this.queue.shift(), sr = ctx.sampleRate, bg = bands(this.slice(i - 2300, 2048), sr), q = this.clicTra(this.timeOf(i - 256), this.timeOf(i + 3840));
+      const f = [i - 256, i + 1792].flatMap(s => bands(this.slice(s, 2048), sr).map((v, k) => Math.max(v - Math.max(bg[k] * .8, this.bg ? this.bg[k] : 0, q ? this.clic.p[k] * q * q : 0), 0)));
       if (this.onhit) this.onhit(this.timeOf(i), f);
     }
   },
-  async silence(ms) { this.measuring = []; await wait(ms); const a = this.measuring; this.measuring = null; a.sort((x, y) => x - y); this.floor = Math.max(.0015, (a[Math.floor(a.length * .97)] || 0) * 1.7); return this.floor; },
+  /* Quanto pesa il metronomo in questo intervallo: 0 se non c'è nessun clic in arrivo. */
+  clicTra(da, a) { if (!this.clic) return 0; for (let i = this.attesi.length - 1; i >= 0; i--) { const [x, v] = this.attesi[i]; if (x < a && x + CLEN + .04 > da) return 1.4 * v / this.clic.v; if (x < da - 1) break; } return 0; },
+  /* Durante "1 2 3 4" nessuno suona: misuro come il microfono sente il metronomo, distorsioni comprese. */
+  misuraClic(tempi, v) {
+    const A = [], P = [], sr = ctx.sampleRate, med = l => l[0].map((_, b) => l.map(x => x[b]).sort((x, y) => x - y)[(l.length - 1) >> 1]);
+    for (const t of tempi) { const i = this.indexOf(t); if (i < 1024 || i + 4096 > this.pos || i < this.pos - this.buf.length + 2048) continue; const a = new Array(NB).fill(0), p = new Array(NB).fill(0);
+      for (let o = -900; o <= 2800; o += 256) livelli(power(this.slice(i + o, 1024)), sr).forEach((x, b) => a[b] = Math.max(a[b], x));
+      for (let o = -1400; o <= 2000; o += 680) bands(this.slice(i + o, 2048), sr).forEach((x, b) => p[b] = Math.max(p[b], x)); A.push(a); P.push(p); }
+    if (A.length) this.clic = { a: med(A), p: med(P), v };
+  },
+  /* Impara il rumore della stanza: livello medio di ogni banda e quanto oscilla da solo. */
+  async silence(ms) {
+    this.measuring = []; const p0 = this.pos; await wait(ms); const a = this.measuring; this.measuring = null; if (a.length < 10) return null;
+    const nb = Array.from({ length: NB }, (_, b) => Math.max(3e-6, a.map(x => x[b]).sort((x, y) => x - y)[a.length >> 1]));
+    const lg = a.map(x => Array.from(x, (v, b) => Math.log(1 + v / (2 * nb[b])))), f = [];
+    const inc = (i, b) => Math.max(0, lg[i][b] - Math.max(lg[i - 1][b], lg[i - 2][b]));
+    const jit = nb.map((_, b) => { const z = []; for (let i = 2; i < lg.length; i++) z.push(inc(i, b)); return z.sort((x, y) => x - y)[Math.floor(z.length * .95)]; });
+    for (let i = 2; i < lg.length; i++) f.push(jit.reduce((s, q, b) => s + Math.max(0, inc(i, b) - q), 0));
+    f.sort((x, y) => x - y); const bg = new Array(NB).fill(0); let n = 0;
+    for (let i = p0; i + 2048 <= this.pos; i += 2048, n++) bands(this.slice(i, 2048), ctx.sampleRate).forEach((v, k) => bg[k] += v);
+    this.nb = nb; this.jit = jit; this.bg = bg.map(v => v / Math.max(1, n)); this.floor = f[Math.floor(f.length * .97)] || 0; this.prev = this.prev2 = null; this.hist = []; this.peak = 0;
+    return { nb: this.nb, bg: this.bg, jit, floor: this.floor };
+  },
   /* Ritardo totale altoparlante + microfono: suona 5 clic e misura quando tornano. */
   async latency() {
     const t0 = ctx.currentTime + .25, at = [0, 1, 2, 3, 4].map(i => t0 + i * .42); at.forEach(t => click(t, true)); await wait(2700);
@@ -451,6 +491,7 @@ function hero(h, v) {
   <path d="M52 98Q70 104 88 98 84 113 70 113 56 113 52 98Z" fill="#7a0f2a" ${S} stroke-width="4"/>${h === 'bat' || h === 'drago' ? '<path d="M58 100L62 107 66 101ZM74 101L78 107 82 100Z" fill="#fff"/>' : ''}${gl ? gl.svg : ''}${hat ? hat.svg : ''}</svg>`;
 }
 const star = f => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="${f ? '#ffc91f' : '#3a4270'}" stroke="#0a0d1c" stroke-width="3" stroke-linejoin="round"/></svg>`;
+const pendolo = `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M14 3h12l8 34H6z" fill="#ff7a3d" stroke="#0a0d1c" stroke-width="3" stroke-linejoin="round"/><path d="M9 27h22" stroke="#0a0d1c" stroke-width="3"/><g class="pend" style="transform-origin:20px 32px"><path d="M20 32V7" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="14" r="4" fill="#ffc91f" stroke="#0a0d1c" stroke-width="2"/></g></svg>`;
 const flame = `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M21 2q12 11 12 23a13 13 0 0 1-26 0q0-7 6-13 0 6 4 7 5-7 4-17z" fill="#ff7a1f" stroke="#0a0d1c" stroke-width="3"/><path d="M20 22q6 5 5 9a5 5 0 0 1-10 0q0-4 5-9z" fill="#ffdf2e"/></svg>`;
 const chest = o => `<svg viewBox="0 0 140 120" aria-hidden="true"><g stroke="#0a0d1c" stroke-width="6" stroke-linejoin="round">${o ? '<path d="M16 48L4 14 118 4 124 48Z" fill="#b026ff"/><path d="M24 54L10-20 130-20 116 54Z" fill="#fff6a8" stroke="none" opacity=".7"/>' : '<path d="M14 54Q14 18 40 18H100Q126 18 126 54Z" fill="#b026ff"/>'}<rect x="10" y="52" width="120" height="60" rx="8" fill="#8a1fd6"/><path d="M34 52V112M106 52V112" stroke="#ffc91f" stroke-width="12"/><rect x="54" y="42" width="32" height="34" rx="6" fill="#ffc91f"/></g><circle cx="70" cy="58" r="6"/></svg>`;
 
@@ -486,7 +527,7 @@ async function cloud() {
 const all = LIVELLI.flatMap(l => l.lezioni), starsOf = p => all.reduce((s, l) => s + (p.stelle[l.id] || 0), 0), doneIn = (p, L) => L.lezioni.filter(l => p.stelle[l.id]).length;
 function streak(p) { const has = new Set(p.giorni); let n = 0; const d = new Date(); const f = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); if (!has.has(f(d))) d.setDate(d.getDate() - 1); while (has.has(f(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 for (const k in players) players[k] = clean(players[k]);
-let cal = LS.get('cal', { off: null, floor: 0, tpl: {} }), touch = LS.get('touch', false);
+let cal = LS.get('cal', { off: null, floor: 0, tpl: {} }), touch = LS.get('touch', false); metro = LS.get('metro', 2);
 
 /* ---------- EFFETTI ---------- */
 function say(t) { const e = $('#say'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
@@ -519,25 +560,14 @@ function edit(p) {
 function home() {
   screen = 'home'; stopRun(); Mic.close(); closeOv(); duello = null; if (!me || me.via) return who(); tema();
   const next = all.find(l => !me.stelle[l.id]) || pick(all), did = me.giorni.includes(today());
-  app.innerHTML = `<div class="row" style="max-width:1240px;margin:auto">${btn('ch', esc(me.nome), 'sm')}<div class="chip">${coin}${monete(me)}</div><div class="chip">${star(1)}${starsOf(me)}</div><div class="chip">${flame}${streak(me)} ${streak(me) === 1 ? 'giorno' : 'giorni'}</div><span class="sp"></span>${btn('ge', 'Genitori', 'sm')}</div>
+  app.innerHTML = `<div class="row" style="max-width:1240px;margin:auto">${btn('ch', esc(me.nome), 'sm')}<div class="chip">${coin}${monete(me)}</div><div class="chip">${star(1)}${starsOf(me)}</div><div class="chip">${flame}${streak(me)} ${streak(me) === 1 ? 'giorno' : 'giorni'}</div><span class="sp"></span>${btn('ge', 'Opzioni', 'sm')}</div>
   <div class="home"><div class="stage">${ero()}<div class="foot"></div><div><p style="margin:0 0 10px">${did ? 'Oggi hai già suonato. Un altro giro?' : 'Bastano 5 minuti al giorno!'}</p><button class="y big" id="go"><span>GIOCA</span></button><p style="margin:10px 0 14px">${esc(next.nome)}</p><div class="duo">${btn('ng', 'Negozio')}${btn('sq', 'Squadra')}</div></div></div>
   <div>${LIVELLI.map(L => { const d = doneIn(me, L), full = d === L.lezioni.length, op = me.aperti.includes(L.id);
     return `<h2 style="font-size:34px">${esc(L.nome)}: ${esc(L.titolo)}</h2><div class="cards">${L.lezioni.map((l, i) => `<button class="card${l === next && !me.stelle[l.id] ? ' next' : ''}" data-l="${l.id}" style="background:${l.colore}"><span class="n">${i + 1}</span><span class="ic">${icon(l.icona)}</span><span class="nm">${esc(l.nome)}</span><span class="st">${[1, 2, 3].map(k => star((me.stelle[l.id] || 0) >= k)).join('')}</span></button>`).join('')}</div>
     <div class="panel prize"><div><h3 style="font-size:24px">${op ? 'Forziere aperto!' : full ? 'Il forziere è tuo!' : `Forziere premio: ${d} di ${L.lezioni.length}`}</h3><div class="bar">${L.lezioni.map((_, i) => `<i class="${i < d ? 'on' : ''}"></i>`).join('')}</div>${full && !op ? `<div style="margin-top:12px"><button class="y" data-ch="${L.id}"><span>Apri</span></button></div>` : ''}</div>${chest(op)}</div>`; }).join('')}
   <div class="panel soon"><svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true"><path d="M12 18v-6a8 8 0 0 1 16 0v6" fill="none" stroke="#fff" stroke-width="5"/><rect x="6" y="17" width="28" height="20" rx="4" fill="#ffc91f" stroke="#0a0d1c" stroke-width="3"/></svg><h3 style="font-size:24px">Livello ${LIVELLI.length + 1}: in arrivo</h3></div></div></div>`;
   $$('[data-l]').forEach(b => b.onclick = () => begin(b.dataset.l)); $$('[data-ch]').forEach(b => b.onclick = () => openChest(b.dataset.ch));
-  on('go', () => begin(next.id)); on('ch', () => { const o = overlay(`<div class="panel" style="max-width:380px"><div style="width:120px;margin:auto">${ero()}</div><h2 style="font-size:32px;margin:8px 0 18px">${esc(me.nome)}</h2><div style="display:grid;gap:14px">${btn('e1', 'Modifica')}${btn('e2', 'Cambia giocatore')}${btn('e3', 'Chiudi', 'gr')}</div></div>`); on('e1', () => edit(me)); on('e2', who); on('e3', () => o.remove()); }); on('ge', parents); on('ng', negozio); on('sq', squadra); setTimeout(apriPosta, 350);
-}
-function parents() {
-  overlay(`<div class="panel" style="text-align:left"><h2 style="font-size:30px;text-align:center">Zona genitori</h2>${LIVELLI.map(L => `<p style="margin-bottom:6px">Ricompensa vera quando finisce il ${esc(L.nome)}:</p><input type="text" id="pr-${L.id}" data-pr="${L.id}" maxlength="80" placeholder="Per esempio: un gelato insieme" value="${esc(family.premi[L.id] || '')}">`).join('')}
-  <p style="margin-top:18px">Per farsi sentire bene: tablet vicino agli altoparlanti della batteria, volume della batteria medio, volume del tablet più basso. Non collegare il tablet alla batteria via Bluetooth, perché il suono arriva in ritardo. Niente cuffie nella batteria.</p>
-  <p>L’audio viene analizzato sul tablet e non viene registrato.</p>
-  <div style="display:grid;gap:12px">${btn('p1', 'Rifai l’ascolto dei pad', 'sm')}${btn('p2', touch ? 'Usa il microfono' : 'Suona toccando lo schermo', 'sm')}${btn('p3', 'Togli ' + esc(me.nome) + ' dai giocatori', 'sm rd')}${btn('p4', 'Fatto', 'gr')}</div></div>`);
-  $$('[data-pr]').forEach(i => i.onchange = () => { family.premi[i.dataset.pr] = i.value.trim(); LS.set('family', family); if (db) db.doc('famiglia/premi').set({ premi: { ...family.premi } }).catch(() => {}); });
-  on('p1', () => { cal = { off: null, floor: 0, tpl: {} }; LS.set('cal', cal); $('#p1 span').textContent = 'Fatto: lo rifarà alla prossima lezione'; });
-  on('p2', () => { touch = !touch; LS.set('touch', touch); $('#p2 span').textContent = touch ? 'Usa il microfono' : 'Suona toccando lo schermo'; });
-  let sure = false; on('p3', () => { if (!sure) { sure = true; $('#p3 span').textContent = 'Sicuro? Perde tutte le stelle. Tocca ancora'; return; } me.via = true; save(me); me = null; LS.set('last', null); who(); });
-  on('p4', home);
+  on('go', () => begin(next.id)); on('ch', () => { const o = overlay(`<div class="panel" style="max-width:380px"><div style="width:120px;margin:auto">${ero()}</div><h2 style="font-size:32px;margin:8px 0 18px">${esc(me.nome)}</h2><div style="display:grid;gap:14px">${btn('e1', 'Modifica')}${btn('e2', 'Cambia giocatore')}${btn('e3', 'Chiudi', 'gr')}</div></div>`); on('e1', () => edit(me)); on('e2', who); on('e3', () => o.remove()); }); on('ge', opzioni); on('ng', negozio); on('sq', squadra); setTimeout(apriPosta, 350);
 }
 function openChest(id) {
   const L = LIVELLI.find(x => x.id === id), o = overlay(`<h2 style="font-size:44px">Tocca il forziere!</h2><div class="chest" id="cc" role="button" tabindex="0">${chest(false)}</div>`); audio();
@@ -574,28 +604,35 @@ async function startMic() {
     on('bk', home); on('rt', startMic); on('tc', () => { tapOnce = true; step(); }); return;
   }
   if (screen !== 'lezione' || L !== mine) return Mic.close(); tapOnce = false; try { sessionStorage.removeItem('bb.go'); } catch (e) {}
-  if (cal.off == null) await quiet(); else Mic.floor = cal.floor;
+  if (!pronto()) await quiet();
   if (screen !== 'lezione' || L !== mine || !Mic.on) return;
-  const need = padsOf(L).filter(p => !cal.tpl[p]); if (need.length) learn(need); else step();
+  const need = padsOf(L).filter(p => !cal.tpl[p]); if (need.length) learn(need, () => { say('Tutto pronto!'); step(); }, home); else step();
 }
 let tapOnce = false; const byTouch = () => touch || tapOnce;
+/* Rimette in uso il rumore della stanza già misurato; falso se va ancora misurato. */
+function pronto() { Mic.sens = LS.get('sens', 2); if (cal.off == null || !cal.nb || !cal.jit || cal.ver !== 3) return false; Object.assign(Mic, { nb: cal.nb, bg: cal.bg, jit: cal.jit, floor: cal.floor }); return true; }
+const livello = () => Math.max(0, Math.min(100, (20 * Math.log10(Mic.level + 1e-6) + 75) * 1.5));
 async function quiet() {
   app.innerHTML = `<div class="mid"><div style="width:150px">${ero()}</div><h2 style="font-size:38px">Shhh... fermi un attimo!</h2><p style="margin:0">Ascolto la stanza e faccio qualche clic.</p><div class="vu"><i></i></div></div>`;
-  await wait(700); cal.floor = await Mic.silence(1300); if (!Mic.on) return; const o = await Mic.latency(); if (!Mic.on) return;
+  await wait(700); const z = await Mic.silence(1600); if (!Mic.on) return; if (z) Object.assign(cal, z, { ver: 3 }); const o = await Mic.latency(); if (!Mic.on) return;
   cal.off = o ?? (ctx.outputLatency || .04) + .03; LS.set('cal', cal);
 }
-function learn(need) {
-  let i = 0, got = [], timer; const N = 4;
+function learn(need, fine, esci) {
+  const dove = screen; let i = 0, got = [], timer, scarti = 0; const N = 4;
   const show = () => {
     const p = need[i], P = PADS[p]; got = [];
     app.innerHTML = `<div class="les"><div class="row">${btn('bk', 'Esci', 'sm')}<h2 style="font-size:26px">Imparo il suono dei tuoi pad: ${i + 1} di ${need.length}</h2></div><div class="kitw" style="flex:1"><div class="side"><div style="width:110px;margin:auto">${icon(p)}</div><h2 style="font-size:34px;color:${P.c}">${P.n}</h2><p>${p === 'B' ? 'Premi il pedale della cassa' : 'Sul pad c’è scritto ' + P.w}</p></div>${kit([p])}<div class="side"><h3 style="font-size:24px;margin-bottom:12px">Colpisci 4 volte, con calma</h3><div class="dots">${'<i></i>'.repeat(N)}</div><p id="hint" style="min-height:3em"></p><div class="vu"><i id="vu"></i></div></div></div><div class="row" style="justify-content:center"><div class="dots" id="d2"></div></div></div>`;
-    $(`.pad[data-p=${p}]`).classList.add('hot'); on('bk', home); arm();
+    $(`.pad[data-p=${p}]`).classList.add('hot'); on('bk', () => { clearTimeout(timer); Mic.onhit = null; esci(); }); arm();
   };
-  const arm = () => { clearTimeout(timer); timer = setTimeout(() => { const h = $('#hint'); if (h) h.textContent = 'Non sento bene: alza il volume della batteria o avvicina il tablet.'; }, 9000); };
-  const vu = () => { const e = $('#vu'); if (!e) return; e.style.width = Math.min(100, Mic.level * 300) + '%'; requestAnimationFrame(vu); };
+  const arm = () => { clearTimeout(timer); timer = setTimeout(() => { const h = $('#hint'); if (h) h.textContent = 'Non sento bene: avvicina il tablet, alza un po’ la batteria oppure aumenta la sensibilità in Opzioni, Suoni pad.'; }, 9000); };
+  const vu = () => { const e = $('#vu'); if (!e) return; e.style.width = livello() + '%'; requestAnimationFrame(vu); };
   Mic.onhit = (t, f) => {
     if (got.length >= N) return; got.push(f.map(x => +x.toPrecision(4))); $$('.side .dots i').forEach((d, k) => d.classList.toggle('on', k < got.length)); arm();
-    if (got.length === N) { cal.tpl[need[i]] = got; LS.set('cal', cal); setTimeout(() => { if (screen !== 'lezione' || !Mic.on) return; i++; if (i < need.length) { say(pick(['Bene!', 'Ok!', 'Sentito!'])); show(); } else { clearTimeout(timer); Mic.onhit = null; say('Tutto pronto!'); step(); } }, 700); }
+    if (got.length === N && scarti < 3) {   // un rumore finito in mezzo ai colpi: lo scarto e ne chiedo un altro
+      const v = got.map(norm), m = v.map((a, k) => v.reduce((s, b, q) => s + (q === k ? 0 : dist(a, b)), 0) / (N - 1)), w = m.indexOf(Math.max(...m)), altri3 = v.filter((_, k) => k !== w), base = (dist(altri3[0], altri3[1]) + dist(altri3[1], altri3[2]) + dist(altri3[0], altri3[2])) / 3;
+      if (m[w] > .55 && m[w] > base * 2.2) { got.splice(w, 1); scarti++; $$('.side .dots i').forEach((d, k) => d.classList.toggle('on', k < got.length)); $('#hint').textContent = 'Uno era diverso dagli altri: colpiscilo ancora una volta.'; return; }
+    }
+    if (got.length === N) { cal.tpl[need[i]] = got; LS.set('cal', cal); setTimeout(() => { if (screen !== dove || !Mic.on) return; i++; scarti = 0; if (i < need.length) { say(pick(['Bene!', 'Ok!', 'Sentito!'])); show(); } else { clearTimeout(timer); Mic.onhit = null; fine(); } }, 700); }
   };
   show(); vu();
 }
@@ -613,8 +650,9 @@ const bpmOf = s => Math.round(s.bpm * (me.passo || 1) * slow);
 function play(s, demo) {
   stopRun(); closeOv(); const pads = ORDER.filter(p => partsOf(s).some(q => q.s[p])), bpm = bpmOf(s), e8 = 30 / bpm;
   const lead = innerHeight < 640 ? 40 : 54, rh = Math.min(lead, Math.max(32, innerHeight * .36 / pads.length));
-  app.innerHTML = `<div class="les${byTouch() && !demo ? ' touch' : ''}">${barra()}<div class="row"><h2 style="font-size:30px${s.sfida ? ';color:var(--y)' : ''}">${s.sfida ? 'Sfida! ' : ''}${esc(s.titolo)}</h2><span class="sp"></span><div class="chip" id="turn">${demo ? 'Ascolta' : 'Tocca a te'}</div></div>
+  app.innerHTML = `<div class="les${byTouch() && !demo ? ' touch' : ''}">${barra()}<div class="row"><h2 style="font-size:30px${s.sfida ? ';color:var(--y)' : ''}">${s.sfida ? 'Sfida! ' : ''}${esc(s.titolo)}</h2><span class="sp"></span><button class="metro" id="mt" aria-label="Volume del metronomo"></button><div class="chip" id="turn">${demo ? 'Ascolta' : 'Tocca a te'}</div></div>
   <div class="body"><div class="machine" style="--rh:${rh}px"><div class="gridw" id="grid"></div><div class="cd t" id="cd"></div></div><div class="kitw"><div class="side">${ero()}<h3 id="sec" style="font-size:22px;margin-top:6px"></h3></div>${kit(pads)}<div class="side"><h3 style="font-size:20px">${demo ? 'Guarda e ascolta' : 'Colpi di fila'}</h3><div class="t" id="combo" style="font-size:56px;color:var(--y)">${demo ? '♪' : '0'}</div>${demo ? btn('sk', 'Salta', 'sm') : ''}</div></div></div></div>`;
+  const mt = () => { $('#mt').innerHTML = `<span>${pendolo}</span><span>${METRO[metro]}</span>`; }; mt(); on('mt', () => { metro = (metro + 1) % 4; LS.set('metro', metro); mt(); });
   on('bk', home); on('sk', () => { si++; step(); });
   const pages = [], slots = []; let t = 0;
   partsOf(s).forEach((q, qi) => { const n = Math.max(...Object.values(q.s).map(x => x.length)); for (let g = 0; g < q.giri; g++) { const pg = { t, n, q, g, i: pages.length }; for (let c = 0; c < n; c++) { const ev = pads.filter(p => q.s[p] && q.s[p][c] === 'x').map(p => ({ p, st: '', sc: 0 })); if (ev.length) slots.push({ t: t + c * e8, c, pg, ev, done: false, key: ev.map(e => e.p).sort().join('+') }); } pages.push(pg); t += n * e8; } });
@@ -623,10 +661,11 @@ function play(s, demo) {
   if (!demo && byTouch()) $$('.pad').forEach(g => g.onpointerdown = ev => { ev.preventDefault(); drum(g.dataset.p, ctx.currentTime); glow(g.dataset.p); hit(ctx.currentTime, g.dataset.p); });
   grid(R, 0); const beats = []; for (let i = 0; i < 4; i++) beats.push([t0 + i * 2 * e8, i === 0]); for (let x = 0; x * 2 * e8 < t - .001; x++) beats.push([R.start + x * 2 * e8, x % 4 === 0]);
   let bi = 0, di = 0;
-  R.tick = setInterval(() => { const h = ctx.currentTime + .18; while (bi < beats.length && beats[bi][0] < h) { click(Math.max(beats[bi][0], ctx.currentTime), beats[bi][1]); bi++; } if (demo) while (di < slots.length && R.start + slots[di].t < h) { slots[di].ev.forEach(e => drum(e.p, R.start + slots[di].t)); di++; } }, 30);
+  R.m0 = metro; Mic.clic = null; Mic.attesi = []; let mis = demo || byTouch();
+  R.tick = setInterval(() => { if (!mis && ctx.currentTime > R.start - e8 * .8) { mis = true; Mic.misuraClic(beats.slice(1, 4).map(b => b[0] + R.off), MVOL[Math.max(1, R.m0)]); } const h = ctx.currentTime + .18; while (bi < beats.length && beats[bi][0] < h) { const v = MVOL[bi < 4 ? Math.max(1, R.m0) : metro]; if (v) { const w = Math.max(beats[bi][0], ctx.currentTime); click(w, beats[bi][1], v); Mic.attesi.push([w + R.off, v]); } bi++; } if (demo) while (di < slots.length && R.start + slots[di].t < h) { slots[di].ev.forEach(e => drum(e.p, R.start + slots[di].t)); di++; } }, 30);
   const lat = ctx.outputLatency || 0; let missI = 0, litI = 0, hotI = -1;
   const draw = () => {
-    if (!R.alive) return; const now = ctx.currentTime - lat - R.start, cd = $('#cd');
+    if (!R.alive) return; const now = ctx.currentTime - lat - R.start, cd = $('#cd'), bt = Math.floor(now / (2 * e8)), pn = $('.pend'); if (pn) pn.style.transform = `rotate(${Math.sin((now / (2 * e8) + .5) * Math.PI) * 26}deg)`; if (bt !== R.bt) { R.bt = bt; const m = $('#mt'); if (m) { m.classList.remove('b1', 'b2'); void m.offsetWidth; m.classList.add(bt % 4 ? 'b2' : 'b1'); } }
     if (now < 0) { const k = Math.floor((now + 8 * e8) / (2 * e8)) + 1; cd.textContent = k >= 1 ? k : ''; }
     else {
       if (cd.textContent) cd.textContent = ''; let pi = Math.max(0, R.page); while (pi < pages.length - 1 && now >= pages[pi + 1].t) pi++;
@@ -671,7 +710,7 @@ function finish(R) {
   const d = [...R.dts].sort((a, b) => a - b), med = d.length ? d[d.length >> 1] : 0;
   if (!byTouch() && d.length >= 8 && sc > .5) { cal.off = Math.max(0, Math.min(.4, cal.off + Math.max(-.03, Math.min(.03, med * .3)))); LS.set('cal', cal); }
   best = Math.max(best, sc); const none = ev.every(e => !e.sc), worst = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0], wr = worst(R.wrong), ms = worst(miss);
-  let tip; if (none) tip = byTouch() ? 'Tocca i pad quando la linea arriva sul simbolo.' : 'Non ho sentito colpi. Controlla che la batteria sia accesa e il tablet vicino.';
+  let tip; if (none) tip = byTouch() ? 'Tocca i pad quando la linea arriva sul simbolo.' : 'Non ho sentito colpi. Controlla che la batteria sia accesa e il tablet vicino, oppure aumenta la sensibilità in Opzioni, Suoni pad.';
   else if (sc >= .9) tip = 'Colpi giusti e a tempo. Sei pronto per il prossimo!';
   else if (med < -.05) tip = 'Sei un po’ in anticipo: aspetta che la linea tocchi il simbolo.';
   else if (med > .05) tip = 'Sei un po’ in ritardo: prepara la bacchetta prima che arrivi la linea.';
@@ -788,6 +827,68 @@ function paga(st, nuove, primaOggi, p) {
   const r = [[`${st} ${st === 1 ? 'stella' : 'stelle'}`, st * 10]]; if (nuove > 0) r.push([nuove === 1 ? 'Stella nuova' : 'Stelle nuove', nuove * 20]); if (primaOggi) r.push(['Prima lezione di oggi', 20]); if (maxCombo >= 16) r.push([`${maxCombo} colpi di fila`, 10]);
   let d = null; if (duello && duello.lez === L.id) { d = duello; const v = p > d.val ? 1 : p === d.val ? 0 : -1; d.testo = v > 0 ? `Hai battuto ${d.nome}: ${p}% a ${d.val}%!` : v ? `${d.nome} resta davanti: ${d.val}% a ${p}%.` : `Pareggio con ${d.nome}: ${p}%!`; r.push(['Sfida', v > 0 ? 30 : v ? 10 : 20]); if (!d.codice) spedisci(d.da, { tipo: 'esito', lez: L.id, val: p, mio: d.val }); else d.cod = codifica({ tipo: 'esito', lez: L.id, val: p }); }
   duello = null; const tot = r.reduce((a, x) => a + x[1], 0); muovi(me, tot); return { r, tot, d };
+}
+
+</script>
+<script>
+/* ---------- OPZIONI ---------- */
+function opzioni() {
+  screen = 'opzioni'; Mic.close(); closeOv();
+  const voce = (id, col, ic, t, d) => `<button class="voce" id="${id}" style="background:${col}"><i>${ic}</i><span><b>${t}</b><small>${d}</small></span></button>`, n = Object.keys(cal.tpl).length;
+  app.innerHTML = `<div class="row" style="max-width:820px;margin:auto">${btn('bk', 'Home', 'sm')}<h2 style="font-size:36px">Opzioni</h2></div><div class="voci">
+  ${voce('o1', '#ff7a3d', icon('S'), 'Suoni pad', n ? `${n} di 9 pad imparati. Prova l’ascolto e la sensibilità` : 'Insegna all’app il suono di ogni pad')}
+  ${voce('o6', metro ? '#ff4fa3' : '#5a679c', pendolo, 'Metronomo: ' + METRO[metro].toLowerCase(), 'Batte il tempo in ogni esercizio. Tocca per cambiare volume')}
+  ${voce('o2', '#7b5cff', chest(false), 'Genitori', 'Ricompense vere, privacy, giocatori')}
+  ${voce('o3', '#22c7f2', ero(), 'Il mio giocatore', 'Nome, personaggio e velocità')}
+  ${voce('o4', '#2fd3c4', flame, 'Cambia giocatore', 'Chi suona adesso?')}
+  ${voce('o5', touch ? '#3ddc55' : '#5a679c', icon('B'), 'Suona toccando lo schermo: ' + (touch ? 'sì' : 'no'), 'Per giocare senza batteria e senza microfono')}</div>`;
+  on('bk', home); on('o1', suoni); on('o6', () => { metro = (metro + 1) % 4; LS.set('metro', metro); audio(); if (metro) [0, 1, 2, 3].forEach(i => click(ctx.currentTime + .08 + i * .45, !i, MVOL[metro])); opzioni(); }); on('o2', parents); on('o3', () => edit(me)); on('o4', who); on('o5', () => { touch = !touch; LS.set('touch', touch); opzioni(); });
+}
+function parents() {
+  overlay(`<div class="panel" style="text-align:left"><h2 style="font-size:30px;text-align:center">Genitori</h2>${LIVELLI.map(L => `<p style="margin-bottom:6px">Ricompensa vera quando finisce il ${esc(L.nome)}:</p><input type="text" id="pr-${L.id}" data-pr="${L.id}" maxlength="80" placeholder="Per esempio: un gelato insieme" value="${esc(family.premi[L.id] || '')}">`).join('')}
+  <p style="margin-top:18px">L’audio viene analizzato sul tablet. Non viene registrato né inviato.</p>
+  <div style="display:grid;gap:12px">${btn('p3', 'Togli ' + esc(me.nome) + ' dai giocatori', 'sm rd')}${btn('p4', 'Fatto', 'gr')}</div></div>`);
+  $$('[data-pr]').forEach(i => i.onchange = () => { family.premi[i.dataset.pr] = i.value.trim(); LS.set('family', family); if (db) db.doc('famiglia/premi').set({ premi: { ...family.premi } }).catch(() => {}); });
+  let sure = false; on('p3', () => { if (!sure) { sure = true; $('#p3 span').textContent = 'Sicuro? Perde stelle e monete. Tocca ancora'; return; } me.via = true; save(me); me = null; LS.set('last', null); who(); });
+  on('p4', closeOv);
+}
+
+/* ---------- SUONI PAD ---------- */
+const imparati = () => ORDER.filter(p => cal.tpl[p]);
+/* Coppie di pad che per il microfono suonano quasi uguali. */
+function simili() {
+  const v = {}, r = []; for (const p of imparati()) v[p] = cal.tpl[p].map(norm);
+  const med = a => a.sort((x, y) => x - y)[a.length >> 1], k = Object.keys(v), dentro = p => med(v[p].flatMap((a, i) => v[p].slice(i + 1).map(b => dist(a, b))));
+  for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) if (med(v[k[i]].flatMap(a => v[k[j]].map(b => dist(a, b)))) < 1.25 * Math.max(dentro(k[i]), dentro(k[j]))) r.push([k[i], k[j]]);
+  return r;
+}
+async function suoni() {
+  screen = 'suoni'; closeOv(); audio();
+  if (!Mic.on) {
+    app.innerHTML = `<div class="mid"><div style="width:150px">${ero()}</div><h2 style="font-size:34px">Accendo l’ascolto...</h2><p style="margin:0;max-width:480px">Se il tablet lo chiede, permetti di usare il microfono.</p>${btn('bk', 'Indietro')}</div>`; on('bk', opzioni);
+    try { await Mic.open(); LS.set('micok', true); } catch (e) {
+      if (screen !== 'suoni') return; app.innerHTML = `<div class="mid"><div style="width:140px">${ero()}</div><h2 style="font-size:34px">Il microfono non è disponibile</h2><p style="max-width:520px;margin:0">Apri BoomBat nel browser del tablet (Chrome o Safari) e permetti il microfono. Se l’hai negato, riattivalo dalle impostazioni del browser per questo sito.</p><div class="row" style="justify-content:center">${btn('bk', 'Indietro')}${btn('rt', 'Riprova', 'y')}</div></div>`; on('bk', opzioni); on('rt', suoni); return;
+    }
+    if (screen !== 'suoni') return Mic.close();
+  }
+  if (!pronto()) { await quiet(); if (screen !== 'suoni' || !Mic.on) return; }
+  mostraSuoni();
+}
+function mostraSuoni() {
+  const ok = imparati(), manca = ORDER.filter(p => !cal.tpl[p]), sim = simili(), S = ['', 'Normale', 'Alta', 'Massima'];
+  app.innerHTML = `<div class="row" style="max-width:1240px;margin:auto">${btn('bk', 'Opzioni', 'sm')}<h2 style="font-size:34px">Suoni pad</h2><span class="sp"></span><div class="chip">${ok.length} di 9 imparati</div></div>
+  <div class="suoni"><div><div class="touch sk">${kit(ok)}</div><p style="text-align:center;margin:6px 0 0">Tocca un pad qui sopra per insegnarmi il suo suono.</p></div>
+  <div class="col"><div class="panel" style="text-align:center"><h3 style="font-size:22px">Prova: colpisci la batteria</h3><div class="sento" id="sento"><b class="t">In ascolto...</b></div><div class="vu" style="width:100%"><i id="vu"></i></div></div>
+  <div class="panel"><h3 style="font-size:22px;margin-bottom:10px">Sensibilità</h3><div class="row tre">${[1, 2, 3].map(k => `<button class="sm${Mic.sens === k ? ' gr' : ''}" data-s="${k}"><span>${S[k]}</span></button>`).join('')}</div><p style="margin:12px 0 0">${['', 'Per stanze rumorose o batteria a volume alto.', 'Sente anche i colpi piano. Va bene quasi sempre.', 'Sente i colpi leggerissimi, ma può scambiare un rumore per un colpo.'][Mic.sens]}</p></div>
+  ${manca.length ? btn('im', ok.length ? `Impara i ${manca.length} che mancano` : 'Impara tutti i pad', 'y') : btn('ri', 'Rifai tutti i pad', 'y')}${btn('st', 'Riascolta la stanza', 'sm')}
+  ${sim.map(([a, b]) => `<p style="margin:0">${PADS[a].n} e ${PADS[b].n} suonano quasi uguali: potrei confonderli.</p>`).join('')}
+  <p style="margin:0">Metti il tablet vicino agli altoparlanti della batteria. Non collegarlo in Bluetooth. Se cambi volume o suono della batteria, rifai i pad.</p></div></div>`;
+  const ms = models(cal.tpl, ok); let timer;
+  Mic.onhit = (t, f) => { const k = ms.length ? classify(ms, f) : null, e = $('#sento'); if (!e) return; e.innerHTML = k ? `${icon(k)}<b class="t" style="color:${PADS[k].c}">${PADS[k].n}</b>` : `<b class="t">${ms.length ? 'Sento un colpo, ma non lo conosco' : 'Ti sento!'}</b>`; if (k) glow(k); clearTimeout(timer); timer = setTimeout(() => { if (e.isConnected) e.innerHTML = '<b class="t">In ascolto...</b>'; }, 1800); };
+  const vu = () => { const e = $('#vu'); if (!e || screen !== 'suoni') return; e.style.width = livello() + '%'; requestAnimationFrame(vu); }; vu();
+  const fa = l => { Mic.onhit = null; learn(l, mostraSuoni, mostraSuoni); };
+  on('bk', opzioni); on('im', () => fa(manca)); on('ri', () => fa([...ORDER])); on('st', async () => { Mic.onhit = null; cal.nb = null; await quiet(); if (screen === 'suoni' && Mic.on) mostraSuoni(); });
+  $$('.sk .pad').forEach(g => g.onclick = () => fa([g.dataset.p])); $$('[data-s]').forEach(b => b.onclick = () => { Mic.sens = +b.dataset.s; LS.set('sens', Mic.sens); mostraSuoni(); });
 }
 
 </script>
